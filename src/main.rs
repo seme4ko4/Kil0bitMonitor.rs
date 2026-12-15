@@ -293,7 +293,14 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
-    ui.show()?;
+    // Запускаем только оверлей без окна настроек (окно открывается по ПКМ на оверлее
+    // или при запуске с флагом --settings)
+    if std::env::args().any(|a| a == "--settings") {
+        ui.show()?;
+    } else {
+        trim_working_set();
+    }
+
     slint::run_event_loop_until_quit()?;
     running.store(false, Ordering::SeqCst);
     overlay_handle.close();
