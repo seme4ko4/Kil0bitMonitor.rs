@@ -12,15 +12,17 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
+use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, FindWindowW, GetMessageW,
-    GetWindowRect, KillTimer, LoadCursorW, PostMessageW, PostQuitMessage, RegisterClassExW,
-    SetTimer, SetWindowPos, ShowWindow, TranslateMessage, UpdateLayeredWindow,
-    HTCAPTION, HTCLIENT, HWND_NOTOPMOST, HWND_TOPMOST, IDC_ARROW, MSG, SWP_NOACTIVATE, SWP_NOMOVE,
-    SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE, ULW_ALPHA, WINDOWPOS, WM_APP, WM_CLOSE, WM_DESTROY,
-    WM_EXITSIZEMOVE, WM_NCHITTEST, WM_NCRBUTTONUP,
-    WM_RBUTTONUP, WM_TIMER, WM_WINDOWPOSCHANGING, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_TOOLWINDOW,
-    WS_EX_TOPMOST, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, FindWindowW, GetCursorPos,
+    GetMessageW, GetWindowLongPtrW, GetWindowRect, IsWindow, KillTimer, LoadCursorW, PostMessageW,
+    PostQuitMessage, RegisterClassExW, SetParent, SetTimer, SetWindowLongPtrW, SetWindowPos,
+    ShowWindow, TranslateMessage, UpdateLayeredWindow, GWL_STYLE, HWND_NOTOPMOST, HWND_TOP,
+    HWND_TOPMOST, IDC_ARROW, MSG, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSENDCHANGING,
+    SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE, ULW_ALPHA, WM_APP, WM_CLOSE, WM_DESTROY,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCRBUTTONUP, WM_RBUTTONUP, WM_TIMER,
+    WNDCLASSEXW, WS_CHILD, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_POPUP,
 };
 
 const WM_APP_UPDATE: u32 = WM_APP + 1;
@@ -65,6 +67,10 @@ struct OverlayContext {
     font_mono_bold: Option<FontVec>,
     width: i32,
     height: i32,
+    attached_tray: Option<HWND>,
+    dragging: bool,
+    drag_start_cursor: (i32, i32),
+    drag_start_pos: (i32, i32),
 }
 
 // Храним указатель на контекст в глобальном AtomicIsize (в приложении ровно один оверлей)
@@ -81,12 +87,28 @@ pub fn spawn_overlay(
         let ctx = Box::new(OverlayContext {
             state,
             on_open_settings: Box::new(on_open_settings),
-            font_regular: load_font(&["C:\\Windows\\Fonts\\segoeui.ttf", "C:\\Windows\\Fonts\\arial.ttf"]),
-            font_bold: load_font(&["C:\\Windows\\Fonts\\segoeuib.ttf", "C:\\Windows\\Fonts\\arialbd.ttf"]),
-            font_mono_regular: load_font(&["C:\\Windows\\Fonts\\consola.ttf", "C:\\Windows\\Fonts\\segoeui.ttf"]),
-            font_mono_bold: load_font(&["C:\\Windows\\Fonts\\consolab.ttf", "C:\\Windows\\Fonts\\segoeuib.ttf"]),
+            font_regular: load_font(&[
+                "C:\\Windows\\Fonts\\segoeui.ttf",
+                "C:\\Windows\\Fonts\\arial.ttf",
+            ]),
+            font_bold: load_font(&[
+                "C:\\Windows\\Fonts\\segoeuib.ttf",
+                "C:\\Windows\\Fonts\\arialbd.ttf",
+            ]),
+            font_mono_regular: load_font(&[
+                "C:\\Windows\\Fonts\\consola.ttf",
+                "C:\\Windows\\Fonts\\segoeui.ttf",
+            ]),
+            font_mono_bold: load_font(&[
+                "C:\\Windows\\Fonts\\consolab.ttf",
+                "C:\\Windows\\Fonts\\segoeuib.ttf",
+            ]),
             width: 320,
             height: 36,
+            attached_tray: None,
+            dragging: false,
+            drag_start_cursor: (0, 0),
+            drag_start_pos: (0, 0),
         });
         let ctx_ptr = Box::into_raw(ctx);
         OVERLAY_CTX.store(ctx_ptr as isize, Ordering::SeqCst);
@@ -106,7 +128,7 @@ pub fn spawn_overlay(
             RegisterClassExW(&wc);
 
             let title: Vec<u16> = "Kil0bit System Monitor Overlay\0".encode_utf16().collect();
-            let ex_style = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
+            let ex_style = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
 
             let hwnd = CreateWindowExW(
                 ex_style,
@@ -126,9 +148,9 @@ pub fn spawn_overlay(
             if let Ok(hwnd) = hwnd {
                 hwnd_slot_thread.store(hwnd.0 as isize, Ordering::SeqCst);
 
-                // Первичный рендер и позиционирование на панели задач
+                // Первичный рендер, встраивание в панель задач и запуск таймера поддержания Z-order
                 render_overlay(hwnd, &mut *ctx_ptr, true);
-                let _ = SetTimer(hwnd, TIMER_ZORDER, 500, None);
+                let _ = SetTimer(hwnd, TIMER_ZORDER, 250, None);
 
                 let mut msg = MSG::default();
                 while GetMessageW(&mut msg, None, 0, 0).into() {
@@ -144,6 +166,54 @@ pub fn spawn_overlay(
     });
 
     OverlayHandle { hwnd: hwnd_slot }
+}
+
+unsafe fn find_taskbar() -> Option<HWND> {
+    let tray_class: Vec<u16> = "Shell_TrayWnd\0".encode_utf16().collect();
+    FindWindowW(PCWSTR(tray_class.as_ptr()), None).ok()
+}
+
+/// Переключает родителя окна между Shell_TrayWnd (WS_CHILD, живёт в Z-band панели задач)
+/// и рабочим столом (WS_POPUP, свободное плавание по экрану).
+unsafe fn sync_taskbar_parent(hwnd: HWND, ctx: &mut OverlayContext, stick_to_taskbar: bool) {
+    if stick_to_taskbar {
+        let valid_current = ctx
+            .attached_tray
+            .filter(|&t| IsWindow(t).as_bool());
+        if valid_current.is_none() {
+            if let Some(tray) = find_taskbar() {
+                let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+                let new_style = (style & !(WS_POPUP.0 as isize)) | (WS_CHILD.0 as isize);
+                SetWindowLongPtrW(hwnd, GWL_STYLE, new_style);
+                let _ = SetParent(hwnd, tray);
+                let _ = SetWindowPos(
+                    hwnd,
+                    HWND_TOP,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_NOSENDCHANGING,
+                );
+                ctx.attached_tray = Some(tray);
+            }
+        }
+    } else if ctx.attached_tray.is_some() {
+        let _ = SetParent(hwnd, None);
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        let new_style = (style & !(WS_CHILD.0 as isize)) | (WS_POPUP.0 as isize);
+        SetWindowLongPtrW(hwnd, GWL_STYLE, new_style);
+        let _ = SetWindowPos(
+            hwnd,
+            HWND_TOPMOST,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_NOSENDCHANGING,
+        );
+        ctx.attached_tray = None;
+    }
 }
 
 unsafe extern "system" fn wnd_proc(
@@ -163,74 +233,124 @@ unsafe extern "system" fn wnd_proc(
         }
         WM_TIMER => {
             if wparam.0 == TIMER_ZORDER && ctx_raw != 0 {
-                let ctx = &*(ctx_raw as *const OverlayContext);
-                // Освобождаем мьютекс ДО вызова SetWindowPos, т.к. SetWindowPos синхронно шлёт WM_WINDOWPOSCHANGING
-                let should_raise = ctx
+                let ctx = &mut *(ctx_raw as *mut OverlayContext);
+                let (show, on_top, stick) = ctx
                     .state
                     .lock()
-                    .map(|g| g.config.show_overlay && g.config.always_on_top)
-                    .unwrap_or(false);
-                if should_raise {
-                    let _ = SetWindowPos(
-                        hwnd,
-                        HWND_TOPMOST,
-                        0,
-                        0,
-                        0,
-                        0,
-                        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-                    );
-                }
-            }
-            LRESULT(0)
-        }
-        WM_NCHITTEST => {
-            if ctx_raw != 0 {
-                let ctx = &*(ctx_raw as *const OverlayContext);
-                let locked = ctx
-                    .state
-                    .lock()
-                    .map(|g| g.config.lock_position)
-                    .unwrap_or(false);
-                if !locked {
-                    return LRESULT(HTCAPTION as isize);
-                }
-            }
-            LRESULT(HTCLIENT as isize)
-        }
-        WM_WINDOWPOSCHANGING => {
-            if ctx_raw != 0 && lparam.0 != 0 {
-                let wp = &mut *(lparam.0 as *mut WINDOWPOS);
-                if (wp.flags & SWP_NOMOVE).0 == 0 {
-                    let ctx = &*(ctx_raw as *const OverlayContext);
-                    let stick = ctx
-                        .state
-                        .try_lock()
-                        .map(|g| g.config.stick_to_taskbar)
-                        .unwrap_or(false);
-                    if stick {
-                        let (clamped_x, clamped_y) =
-                            clamp_to_taskbar(wp.x, wp.y, ctx.width, ctx.height);
-                        wp.x = clamped_x;
-                        wp.y = clamped_y;
+                    .map(|g| {
+                        (
+                            g.config.show_overlay,
+                            g.config.always_on_top,
+                            g.config.stick_to_taskbar,
+                        )
+                    })
+                    .unwrap_or((false, false, true));
+
+                if show {
+                    sync_taskbar_parent(hwnd, ctx, stick);
+                    if ctx.attached_tray.is_some() {
+                        // Держим оверлей поверх XAML-слоя внутри самой панели задач
+                        let _ = SetWindowPos(
+                            hwnd,
+                            HWND_TOP,
+                            0,
+                            0,
+                            0,
+                            0,
+                            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOSENDCHANGING,
+                        );
+                    } else if on_top {
+                        let _ = SetWindowPos(
+                            hwnd,
+                            HWND_TOPMOST,
+                            0,
+                            0,
+                            0,
+                            0,
+                            SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOSENDCHANGING,
+                        );
                     }
                 }
             }
             LRESULT(0)
         }
-        WM_EXITSIZEMOVE => {
+        WM_LBUTTONDOWN => {
             if ctx_raw != 0 {
-                let ctx = &*(ctx_raw as *const OverlayContext);
-                let mut rect = RECT::default();
-                if GetWindowRect(hwnd, &mut rect).is_ok() {
-                    if let Ok(mut guard) = ctx.state.lock() {
-                        let (x, y) = if guard.config.stick_to_taskbar {
-                            clamp_to_taskbar(rect.left, rect.top, ctx.width, ctx.height)
+                let ctx = &mut *(ctx_raw as *mut OverlayContext);
+                let (locked, cur_x, cur_y) = ctx
+                    .state
+                    .lock()
+                    .map(|g| (g.config.lock_position, g.config.x, g.config.y))
+                    .unwrap_or((true, 0, 0));
+
+                if !locked {
+                    let mut pt = POINT::default();
+                    if GetCursorPos(&mut pt).is_ok() {
+                        ctx.dragging = true;
+                        ctx.drag_start_cursor = (pt.x, pt.y);
+                        ctx.drag_start_pos = (cur_x, cur_y);
+                        let _ = SetCapture(hwnd);
+                    }
+                }
+            }
+            LRESULT(0)
+        }
+        WM_MOUSEMOVE => {
+            if ctx_raw != 0 {
+                let ctx = &mut *(ctx_raw as *mut OverlayContext);
+                if ctx.dragging {
+                    let mut pt = POINT::default();
+                    if GetCursorPos(&mut pt).is_ok() {
+                        let dx = pt.x - ctx.drag_start_cursor.0;
+                        let dy = pt.y - ctx.drag_start_cursor.1;
+                        let new_x = ctx.drag_start_pos.0 + dx;
+                        let new_y = ctx.drag_start_pos.1 + dy;
+
+                        let stick = ctx
+                            .state
+                            .lock()
+                            .map(|g| g.config.stick_to_taskbar)
+                            .unwrap_or(true);
+
+                        let (final_x, final_y) = if stick {
+                            clamp_to_taskbar(new_x, new_y, ctx.width, ctx.height)
                         } else {
-                            (rect.left, rect.top)
+                            (new_x, new_y)
                         };
-                        guard.config.x = x;
-                        guard.config.y = y;
+
+                        if let Ok(mut guard) = ctx.state.lock() {
+                            guard.config.x = final_x;
+                            guard.config.y = final_y;
+                        }
+
+                        // Мгновенно двигаем окно (в локальных координатах таскбара или экранных)
+                        let (win_x, win_y) = screen_to_window_pos(ctx.attached_tray, final_x, final_y);
+                        let z = if ctx.attached_tray.is_some() {
+                            HWND_TOP
+                        } else {
+                            HWND_TOPMOST
+                        };
+                        let _ = SetWindowPos(
+                            hwnd,
+                            z,
+                            win_x,
+                            win_y,
+                            0,
+                            0,
+                            SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOSENDCHANGING,
+                        );
+                    }
+                }
+            }
+            LRESULT(0)
+        }
+        WM_LBUTTONUP => {
+            if ctx_raw != 0 {
+                let ctx = &mut *(ctx_raw as *mut OverlayContext);
+                if ctx.dragging {
+                    ctx.dragging = false;
+                    let _ = ReleaseCapture();
+                    if let Ok(guard) = ctx.state.lock() {
                         let _ = guard.config.save();
                     }
                 }
@@ -255,6 +375,16 @@ unsafe extern "system" fn wnd_proc(
         }
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),
     }
+}
+
+unsafe fn screen_to_window_pos(attached_tray: Option<HWND>, screen_x: i32, screen_y: i32) -> (i32, i32) {
+    if let Some(tray) = attached_tray {
+        let mut rect = RECT::default();
+        if GetWindowRect(tray, &mut rect).is_ok() {
+            return (screen_x - rect.left, screen_y - rect.top);
+        }
+    }
+    (screen_x, screen_y)
 }
 
 struct Capsule {
@@ -381,6 +511,8 @@ unsafe fn render_overlay(hwnd: HWND, ctx: &mut OverlayContext, initial_position:
         return;
     }
 
+    sync_taskbar_parent(hwnd, ctx, cfg.stick_to_taskbar);
+
     let dpi = GetDpiForWindow(hwnd);
     let dpi_scale = if dpi > 0 { dpi as f32 / 96.0 } else { 1.0 };
     let scale = (cfg.scale_factor.clamp(0.7, 1.8)) * dpi_scale;
@@ -406,7 +538,11 @@ unsafe fn render_overlay(hwnd: HWND, ctx: &mut OverlayContext, initial_position:
     let px_scale = PxScale::from(font_px);
     let scaled_font = font.as_scaled(px_scale);
 
-    let outer_pad = if cfg.show_background { 5.0 * scale } else { 2.0 * scale };
+    let outer_pad = if cfg.show_background {
+        5.0 * scale
+    } else {
+        2.0 * scale
+    };
     let pod_pad_x = 7.0 * scale;
     let pod_pad_y = 3.0 * scale;
     let col_gap = (cfg.column_spacing as f32).max(0.0) * scale;
@@ -425,7 +561,6 @@ unsafe fn render_overlay(hwnd: HWND, ctx: &mut OverlayContext, initial_position:
             max_lbl = max_lbl.max(measure_text(&scaled_font, lbl));
             max_val = max_val.max(measure_text(&scaled_font, val));
         }
-        // Минимум для стабильной ширины капсулы сети
         let w = pod_pad_x * 2.0 + max_lbl + label_val_gap + max_val;
         cap_widths.push(w.ceil());
     }
@@ -488,10 +623,19 @@ unsafe fn render_overlay(hwnd: HWND, ctx: &mut OverlayContext, initial_position:
             max_lbl = max_lbl.max(measure_text(&scaled_font, lbl));
         }
 
-        let start_y = outer_pad + pod_pad_y + (pod_h - pod_pad_y * 2.0 - line_height * cap.lines.len() as f32) * 0.5;
+        let start_y = outer_pad
+            + pod_pad_y
+            + (pod_h - pod_pad_y * 2.0 - line_height * cap.lines.len() as f32) * 0.5;
         for (idx, (lbl, val)) in cap.lines.iter().enumerate() {
             let baseline_y = start_y + (idx as f32) * line_height + ascent * 0.92;
-            draw_text(&mut pixmap, &scaled_font, lbl, cursor_x + pod_pad_x, baseline_y, label_col);
+            draw_text(
+                &mut pixmap,
+                &scaled_font,
+                lbl,
+                cursor_x + pod_pad_x,
+                baseline_y,
+                label_col,
+            );
             draw_text(
                 &mut pixmap,
                 &scaled_font,
@@ -505,7 +649,7 @@ unsafe fn render_overlay(hwnd: HWND, ctx: &mut OverlayContext, initial_position:
         cursor_x += cap_w + col_gap;
     }
 
-    // Позиционирование окна
+    // Позиционирование окна в экранных координатах
     let (mut pos_x, mut pos_y) = if initial_position && (cfg.x < 0 || cfg.y < 0) {
         default_taskbar_position(total_w as i32, total_h as i32)
     } else if cfg.x >= 0 && cfg.y >= 0 {
@@ -523,16 +667,22 @@ unsafe fn render_overlay(hwnd: HWND, ctx: &mut OverlayContext, initial_position:
         (pos_x, pos_y) = clamp_to_taskbar(pos_x, pos_y, total_w as i32, total_h as i32);
     }
 
-    if (initial_position && (cfg.x < 0 || cfg.y < 0)) || (cfg.stick_to_taskbar && (cfg.x != pos_x || cfg.y != pos_y)) {
+    if (initial_position && (cfg.x < 0 || cfg.y < 0))
+        || (cfg.stick_to_taskbar && (cfg.x != pos_x || cfg.y != pos_y))
+    {
         if let Ok(mut guard) = ctx.state.lock() {
             guard.config.x = pos_x;
             guard.config.y = pos_y;
         }
     }
 
-    present_pixmap_to_layered_window(hwnd, &pixmap, pos_x, pos_y);
+    // Для WS_CHILD окна внутри Shell_TrayWnd переводим координаты в клиентские координаты таскбара
+    let (win_x, win_y) = screen_to_window_pos(ctx.attached_tray, pos_x, pos_y);
+    present_pixmap_to_layered_window(hwnd, &pixmap, win_x, win_y);
 
-    let z_order = if cfg.always_on_top {
+    let z_order = if ctx.attached_tray.is_some() {
+        HWND_TOP
+    } else if cfg.always_on_top {
         HWND_TOPMOST
     } else {
         HWND_NOTOPMOST
@@ -544,25 +694,22 @@ unsafe fn render_overlay(hwnd: HWND, ctx: &mut OverlayContext, initial_position:
         0,
         0,
         0,
-        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+        SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOSENDCHANGING,
     );
     let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
 }
 
 unsafe fn clamp_to_taskbar(x: i32, y: i32, w: i32, h: i32) -> (i32, i32) {
-    let tray_class: Vec<u16> = "Shell_TrayWnd\0".encode_utf16().collect();
-    if let Ok(tray) = FindWindowW(PCWSTR(tray_class.as_ptr()), None) {
+    if let Some(tray) = find_taskbar() {
         let mut rect = RECT::default();
         if GetWindowRect(tray, &mut rect).is_ok() {
             let tray_w = rect.right - rect.left;
             let tray_h = rect.bottom - rect.top;
             if tray_w >= tray_h {
-                // Горизонтальная панель задач (снизу или сверху)
                 let clamped_x = x.clamp(rect.left + 4, (rect.right - w - 4).max(rect.left + 4));
                 let centered_y = rect.top + (tray_h - h) / 2;
                 return (clamped_x, centered_y);
             } else {
-                // Вертикальная панель задач (слева или справа)
                 let centered_x = rect.left + (tray_w - w) / 2;
                 let clamped_y = y.clamp(rect.top + 4, (rect.bottom - h - 4).max(rect.top + 4));
                 return (centered_x, clamped_y);
@@ -573,8 +720,7 @@ unsafe fn clamp_to_taskbar(x: i32, y: i32, w: i32, h: i32) -> (i32, i32) {
 }
 
 unsafe fn default_taskbar_position(w: i32, h: i32) -> (i32, i32) {
-    let tray_class: Vec<u16> = "Shell_TrayWnd\0".encode_utf16().collect();
-    if let Ok(tray) = FindWindowW(PCWSTR(tray_class.as_ptr()), None) {
+    if let Some(tray) = find_taskbar() {
         let mut rect = RECT::default();
         if GetWindowRect(tray, &mut rect).is_ok() {
             let tray_h = rect.bottom - rect.top;
