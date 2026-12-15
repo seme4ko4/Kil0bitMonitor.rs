@@ -1,4 +1,4 @@
-# Kil0bit System Monitor (Rust)
+# Kil0bitMonitor.rs
 
 Лёгкий и быстрый системный монитор-оверлей для панели задач Windows 11, полностью переписанный на **Rust + Slint**.
 
@@ -18,7 +18,7 @@
 ## 📂 Структура проекта
 
 ```text
-Kil0bitSystemMonitor-Rust/
+Kil0bitMonitor.rs/
 ├── .cargo/
 │   └── config.toml               # Статическая линковка CRT (+crt-static) для MSVC
 ├── assets/
