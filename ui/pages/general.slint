@@ -1,0 +1,178 @@
+import { ComboBox } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { SettingToggleCard } from "../components.slint";
+
+export component GeneralPage inherits VerticalLayout {
+    in-out property <bool> show-overlay: true;
+    in-out property <bool> lock-position: false;
+    in-out property <bool> launch-on-startup: false;
+    in-out property <bool> hide-on-fullscreen: true;
+    in-out property <bool> stick-to-taskbar: true;
+    in-out property <bool> always-on-top: true;
+
+    in-out property <int> refresh-rate-index: 1;
+    in-out property <int> ui-lang-index: 0;
+    in-out property <int> overlay-lang-index: 0;
+
+    callback changed();
+
+    spacing: 12px;
+    alignment: start;
+
+    Text {
+        text: "Общие";
+        color: Theme.text-primary;
+        font-size: 24px;
+        font-weight: 600;
+    }
+
+    // Две колонки переключателей
+    HorizontalLayout {
+        spacing: 12px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 10px;
+
+            SettingToggleCard {
+                title: "Показывать оверлей";
+                description: "Включение и отключение монитора.";
+                checked <=> root.show-overlay;
+                toggled => { root.changed(); }
+            }
+
+            SettingToggleCard {
+                title: "Блокировка позиции";
+                description: "Защита от случайного перетаскивания.";
+                checked <=> root.lock-position;
+                toggled => { root.changed(); }
+            }
+
+            SettingToggleCard {
+                title: "Запуск при входе в систему";
+                description: "Запускать вместе с Windows.";
+                checked <=> root.launch-on-startup;
+                toggled => { root.changed(); }
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 10px;
+
+            SettingToggleCard {
+                title: "Скрывать в полноэкранном режиме";
+                description: "Скрывать во время игр и видео.";
+                checked <=> root.hide-on-fullscreen;
+                toggled => { root.changed(); }
+            }
+
+            SettingToggleCard {
+                title: "Привязать к панели задач";
+                description: "Закрепить в области панели задач.";
+                checked <=> root.stick-to-taskbar;
+                toggled => { root.changed(); }
+            }
+
+            SettingToggleCard {
+                title: "Поверх всех окон";
+                description: "Всегда располагаться выше других окон.";
+                checked <=> root.always-on-top;
+                toggled => { root.changed(); }
+            }
+        }
+    }
+
+    // Частота обновления
+    Rectangle {
+        border-radius: Theme.radius-md;
+        background: Theme.card-bg;
+        border-width: 1px;
+        border-color: Theme.card-border;
+
+        HorizontalLayout {
+            padding: 12px;
+            spacing: 14px;
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 3px;
+
+                Text {
+                    text: "Частота обновления";
+                    color: Theme.text-primary;
+                    font-size: 14px;
+                    font-weight: 600;
+                }
+
+                Text {
+                    text: "Как часто монитор опрашивает системные датчики.";
+                    color: Theme.text-secondary;
+                    font-size: 12px;
+                }
+            }
+
+            ComboBox {
+                width: 240px;
+                model: [
+                    "500 мс (максимальная точность)",
+                    "1000 мс (по умолчанию)",
+                    "2000 мс (реже)",
+                    "5000 мс (экономия ресурсов)"
+                ];
+                current-index <=> root.refresh-rate-index;
+                selected => { root.changed(); }
+            }
+        }
+    }
+
+    // Язык интерфейса и оверлея
+    Rectangle {
+        border-radius: Theme.radius-md;
+        background: Theme.card-bg;
+        border-width: 1px;
+        border-color: Theme.card-border;
+
+        HorizontalLayout {
+            padding: 12px;
+            spacing: 20px;
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 8px;
+
+                Text {
+                    text: "Язык интерфейса";
+                    color: Theme.text-primary;
+                    font-size: 14px;
+                    font-weight: 600;
+                }
+
+                ComboBox {
+                    model: ["Русский", "English"];
+                    current-index <=> root.ui-lang-index;
+                    selected => { root.changed(); }
+                }
+            }
+
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 8px;
+
+                Text {
+                    text: "Язык оверлея";
+                    color: Theme.text-primary;
+                    font-size: 14px;
+                    font-weight: 600;
+                }
+
+                ComboBox {
+                    model: ["Русский (ЦП / ОЗУ)", "English (CPU / RAM)"];
+                    current-index <=> root.overlay-lang-index;
+                    selected => { root.changed(); }
+                }
+            }
+        }
+    }
+}

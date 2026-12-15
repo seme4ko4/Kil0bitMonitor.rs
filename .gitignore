@@ -1,19 +1,4 @@
-# Build results
-bin/
-obj/
-publish/
-publish-single/
-publish-*/
-*.zip
-
-# Visual Studio
-.vs/
-*.user
-*.suo
-
-# Rider
-.idea/
-
-# OS
-Thumbs.db
-Desktop.ini
+/target
+/dist
+Cargo.lock
+config.json

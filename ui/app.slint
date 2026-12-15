@@ -1,0 +1,262 @@
+import { ScrollView } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { NavItem, ActionButton } from "components.slint";
+import { HomePage } from "pages/home.slint";
+import { GeneralPage } from "pages/general.slint";
+import { MonitoringPage } from "pages/monitoring.slint";
+import { AppearancePage } from "pages/appearance.slint";
+import { AboutPage } from "pages/about.slint";
+
+export component MainWindow inherits Window {
+    title: "Kil0bit System Monitor — Настройки (Rust)";
+    icon: @image-url("../assets/icon.png");
+    preferred-width: 840px;
+    preferred-height: 570px;
+    min-width: 760px;
+    min-height: 510px;
+    background: Theme.window-bg;
+
+    // Активная вкладка: 0 = Главная, 1 = Общие, 2 = Мониторинг, 3 = Внешний вид, 4 = О программе
+    in-out property <int> active-tab: 0;
+
+    // Состояние общих настроек
+    in-out property <bool> show-overlay: true;
+    in-out property <bool> lock-position: false;
+    in-out property <bool> launch-on-startup: false;
+    in-out property <bool> hide-on-fullscreen: true;
+    in-out property <bool> stick-to-taskbar: true;
+    in-out property <bool> overlay-always-on-top: true;
+    in-out property <int> refresh-rate-index: 1;
+    in-out property <int> ui-lang-index: 0;
+    in-out property <int> overlay-lang-index: 0;
+
+    // Состояние мониторинга
+    in-out property <bool> show-cpu: true;
+    in-out property <bool> show-ram: true;
+    in-out property <bool> show-gpu: true;
+    in-out property <bool> show-temp: true;
+    in-out property <bool> show-net-up: true;
+    in-out property <bool> show-net-down: true;
+    in-out property <bool> show-disk: true;
+    in-out property <bool> show-disk-speed: true;
+
+    // Состояние внешнего вида
+    in-out property <int> font-index: 0;
+    in-out property <int> display-mode-index: 0;
+    in-out property <bool> is-bold: true;
+    in-out property <float> scale-factor: 1.0;
+    in-out property <int> column-spacing: 6;
+    in-out property <bool> show-pods: true;
+    in-out property <bool> show-background: false;
+    in-out property <color> label-color: #00ccff;
+    in-out property <color> accent-color: #ffffff;
+    in-out property <color> pod-color: #1affffff;
+    in-out property <color> plate-color: #b4141414;
+
+    in-out property <string> status-text: "";
+
+    callback config-changed();
+    callback reset-appearance();
+    callback reset-all();
+    callback save-and-close();
+    callback quit-app();
+
+    VerticalLayout {
+        spacing: 0px;
+
+        // Основная рабочая область (Сайдбар + Контент)
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 0px;
+
+            // Левая навигационная панель (аналог NavigationView)
+            Rectangle {
+                width: 186px;
+                background: Theme.sidebar-bg;
+
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 4px;
+                    alignment: start;
+
+                    Text {
+                        text: "Kil0bit Monitor";
+                        color: Theme.text-primary;
+                        font-size: 13.5px;
+                        font-weight: 700;
+                        height: 30px;
+                        vertical-alignment: center;
+                    }
+
+                    NavItem {
+                        icon: @image-url("icons/home.svg");
+                        label: "Главная";
+                        active: root.active-tab == 0;
+                        clicked => { root.active-tab = 0; content-scroll.content-y = 0px; }
+                    }
+
+                    NavItem {
+                        icon: @image-url("icons/settings.svg");
+                        label: "Общие";
+                        active: root.active-tab == 1;
+                        clicked => { root.active-tab = 1; content-scroll.content-y = 0px; }
+                    }
+
+                    NavItem {
+                        icon: @image-url("icons/monitoring.svg");
+                        label: "Мониторинг";
+                        active: root.active-tab == 2;
+                        clicked => { root.active-tab = 2; content-scroll.content-y = 0px; }
+                    }
+
+                    NavItem {
+                        icon: @image-url("icons/appearance.svg");
+                        label: "Внешний вид";
+                        active: root.active-tab == 3;
+                        clicked => { root.active-tab = 3; content-scroll.content-y = 0px; }
+                    }
+
+                    NavItem {
+                        icon: @image-url("icons/about.svg");
+                        label: "О программе";
+                        active: root.active-tab == 4;
+                        clicked => { root.active-tab = 4; content-scroll.content-y = 0px; }
+                    }
+                }
+            }
+
+            // Правая область контента
+            Rectangle {
+                horizontal-stretch: 1;
+                background: Theme.content-bg;
+                border-top-left-radius: 10px;
+                border-width: 1px;
+                border-color: #2a2a2a;
+
+                content-scroll := ScrollView {
+                    VerticalLayout {
+                        padding: 20px;
+                        alignment: start;
+
+                        if (root.active-tab == 0) : HomePage {
+                            navigate(tab) => { root.active-tab = tab; content-scroll.content-y = 0px; }
+                        }
+
+                        if (root.active-tab == 1) : GeneralPage {
+                            show-overlay <=> root.show-overlay;
+                            lock-position <=> root.lock-position;
+                            launch-on-startup <=> root.launch-on-startup;
+                            hide-on-fullscreen <=> root.hide-on-fullscreen;
+                            stick-to-taskbar <=> root.stick-to-taskbar;
+                            always-on-top <=> root.overlay-always-on-top;
+                            refresh-rate-index <=> root.refresh-rate-index;
+                            ui-lang-index <=> root.ui-lang-index;
+                            overlay-lang-index <=> root.overlay-lang-index;
+                            changed => { root.config-changed(); }
+                        }
+
+                        if (root.active-tab == 2) : MonitoringPage {
+                            show-cpu <=> root.show-cpu;
+                            show-ram <=> root.show-ram;
+                            show-gpu <=> root.show-gpu;
+                            show-temp <=> root.show-temp;
+                            show-net-up <=> root.show-net-up;
+                            show-net-down <=> root.show-net-down;
+                            show-disk <=> root.show-disk;
+                            show-disk-speed <=> root.show-disk-speed;
+                            changed => { root.config-changed(); }
+                        }
+
+                        if (root.active-tab == 3) : AppearancePage {
+                            font-index <=> root.font-index;
+                            display-mode-index <=> root.display-mode-index;
+                            is-bold <=> root.is-bold;
+                            scale-factor <=> root.scale-factor;
+                            column-spacing <=> root.column-spacing;
+                            show-pods <=> root.show-pods;
+                            show-background <=> root.show-background;
+                            label-color <=> root.label-color;
+                            accent-color <=> root.accent-color;
+                            pod-color <=> root.pod-color;
+                            plate-color <=> root.plate-color;
+
+                            show-net-up: root.show-net-up;
+                            show-net-down: root.show-net-down;
+                            show-cpu: root.show-cpu;
+                            show-ram: root.show-ram;
+                            show-gpu: root.show-gpu;
+                            show-temp: root.show-temp;
+                            show-disk: root.show-disk;
+                            show-disk-speed: root.show-disk-speed;
+
+                            changed => { root.config-changed(); }
+                            reset-appearance => { root.reset-appearance(); }
+                        }
+
+                        if (root.active-tab == 4) : AboutPage {}
+                    }
+                }
+            }
+        }
+
+        // Нижняя панель действий (Footer)
+        Rectangle {
+            height: 56px;
+            background: Theme.footer-bg;
+            border-width: 1px;
+            border-color: Theme.divider;
+
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                alignment: space-between;
+
+                VerticalLayout {
+                    alignment: center;
+                    ActionButton {
+                        text: "Выход из программы";
+                        bg: Theme.danger;
+                        bg-hover: Theme.danger-hover;
+                        fg: #ffffff;
+                        outlined: false;
+                        clicked => { root.quit-app(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 12px;
+                    alignment: center;
+
+                    VerticalLayout {
+                        alignment: center;
+                        ActionButton {
+                            text: "Сбросить все настройки";
+                            icon: @image-url("icons/refresh.svg");
+                            has-icon: true;
+                            clicked => { root.reset-all(); }
+                        }
+                    }
+
+                    if (root.status-text != "") : Text {
+                        text: root.status-text;
+                        color: Theme.accent;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    ActionButton {
+                        text: "Сохранить и закрыть";
+                        bg: Theme.accent;
+                        bg-hover: Theme.accent-hover;
+                        fg: Theme.accent-text;
+                        outlined: false;
+                        clicked => { root.save-and-close(); }
+                    }
+                }
+            }
+        }
+    }
+}

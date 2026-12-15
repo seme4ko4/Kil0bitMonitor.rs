@@ -1,0 +1,125 @@
+import { Theme } from "../theme.slint";
+import { HomeCard } from "../components.slint";
+
+export component HomePage inherits VerticalLayout {
+    callback navigate(int);
+
+    spacing: 16px;
+    alignment: start;
+
+    VerticalLayout {
+        spacing: 4px;
+
+        Text {
+            text: "Добро пожаловать";
+            color: Theme.text-primary;
+            font-size: 30px;
+            font-weight: 700;
+        }
+
+        Text {
+            text: "Kil0bit System Monitor на Rust + Slint отслеживает производительность оборудования с минимальным потреблением памяти и CPU.";
+            color: Theme.text-secondary;
+            font-size: 13.5px;
+            wrap: word-wrap;
+        }
+    }
+
+    // Сетка карточек 2x2
+    VerticalLayout {
+        spacing: 12px;
+
+        HorizontalLayout {
+            spacing: 12px;
+
+            HomeCard {
+                horizontal-stretch: 1;
+                icon: @image-url("../icons/settings.svg");
+                title: "Общие";
+                description: "Автозапуск, привязка к панели задач и основные настройки.";
+                clicked => { root.navigate(1); }
+            }
+
+            HomeCard {
+                horizontal-stretch: 1;
+                icon: @image-url("../icons/monitoring.svg");
+                title: "Мониторинг";
+                description: "Выбор датчиков ЦП, ОЗУ, ГП, сети и накопителей.";
+                clicked => { root.navigate(2); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 12px;
+
+            HomeCard {
+                horizontal-stretch: 1;
+                icon: @image-url("../icons/appearance.svg");
+                title: "Внешний вид";
+                description: "Шрифты, капсулы, масштаб и цветовая палитра оверлея.";
+                clicked => { root.navigate(3); }
+            }
+
+            HomeCard {
+                horizontal-stretch: 1;
+                icon: @image-url("../icons/about.svg");
+                title: "О программе";
+                description: "Версия, стек Rust/Slint и ссылки на проект.";
+                clicked => { root.navigate(4); }
+            }
+        }
+    }
+
+    // Информационная заметка с акцентной полосой слева
+    Rectangle {
+        border-radius: Theme.radius-sm;
+        background: Theme.card-secondary-bg;
+        border-width: 1px;
+        border-color: Theme.card-border;
+
+        HorizontalLayout {
+            spacing: 0px;
+
+            Rectangle {
+                width: 4px;
+                background: Theme.accent;
+                border-top-left-radius: Theme.radius-sm;
+                border-bottom-left-radius: Theme.radius-sm;
+            }
+
+            HorizontalLayout {
+                padding: 12px;
+                spacing: 12px;
+
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        source: @image-url("../icons/check.svg");
+                        width: 18px;
+                        height: 18px;
+                        colorize: Theme.accent;
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 2px;
+                    alignment: center;
+
+                    Text {
+                        text: "Примечание о производительности";
+                        color: Theme.text-primary;
+                        font-size: 13px;
+                        font-weight: 700;
+                    }
+
+                    Text {
+                        text: "Нативный бинарник на Rust без .NET-рантайма и WebView — оверлей в фоне потребляет считанные мегабайты ОЗУ. Клик ПКМ по оверлею открывает настройки.";
+                        color: Theme.text-secondary;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+}

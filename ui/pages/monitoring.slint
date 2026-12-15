@@ -1,0 +1,249 @@
+import { ComboBox, CheckBox } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { SensorRow } from "../components.slint";
+
+export component MonitoringPage inherits VerticalLayout {
+    in-out property <bool> show-cpu: true;
+    in-out property <bool> show-ram: true;
+    in-out property <bool> show-gpu: true;
+    in-out property <bool> show-temp: true;
+    in-out property <bool> show-net-up: true;
+    in-out property <bool> show-net-down: true;
+    in-out property <bool> show-disk: true;
+    in-out property <bool> show-disk-speed: true;
+
+    in-out property <int> net-adapter-index: 0;
+    in-out property <int> gpu-adapter-index: 0;
+    in-out property <bool> disk-c-selected: true;
+    in-out property <bool> disk-d-selected: true;
+    in-out property <bool> disk-e-selected: false;
+
+    callback changed();
+
+    spacing: 16px;
+    alignment: start;
+
+    Text {
+        text: "Мониторинг";
+        color: Theme.text-primary;
+        font-size: 26px;
+        font-weight: 600;
+    }
+
+    HorizontalLayout {
+        spacing: 16px;
+
+        // Левая колонка: Аппаратная телеметрия
+        Rectangle {
+            horizontal-stretch: 1.5;
+            border-radius: Theme.radius-md;
+            background: Theme.card-bg;
+            border-width: 1px;
+            border-color: Theme.card-border;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 16px;
+
+                Text {
+                    text: "Аппаратная телеметрия";
+                    color: Theme.text-primary;
+                    font-size: 14.5px;
+                    font-weight: 600;
+                }
+
+                Rectangle { height: 1px; background: Theme.divider; }
+
+                // ЦП/ОЗУ + ГП/Температура
+                HorizontalLayout {
+                    spacing: 24px;
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 6px;
+
+                        Text {
+                            text: "Процессор и память";
+                            color: Theme.accent;
+                            font-size: 13px;
+                            font-weight: 600;
+                        }
+
+                        SensorRow {
+                            label: "Загрузка ЦП";
+                            checked <=> root.show-cpu;
+                            toggled => { root.changed(); }
+                        }
+
+                        SensorRow {
+                            label: "Загрузка ОЗУ";
+                            checked <=> root.show-ram;
+                            toggled => { root.changed(); }
+                        }
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 6px;
+
+                        Text {
+                            text: "Графика и температура";
+                            color: Theme.accent;
+                            font-size: 13px;
+                            font-weight: 600;
+                        }
+
+                        SensorRow {
+                            label: "Загрузка ГП";
+                            checked <=> root.show-gpu;
+                            toggled => { root.changed(); }
+                        }
+
+                        SensorRow {
+                            label: "Температура ГП";
+                            checked <=> root.show-temp;
+                            toggled => { root.changed(); }
+                        }
+                    }
+                }
+
+                Rectangle { height: 1px; background: Theme.divider; }
+
+                // Сеть + Диски
+                HorizontalLayout {
+                    spacing: 24px;
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 6px;
+
+                        Text {
+                            text: "Сеть и подключения";
+                            color: Theme.accent;
+                            font-size: 13px;
+                            font-weight: 600;
+                        }
+
+                        SensorRow {
+                            label: "Скорость отдачи";
+                            checked <=> root.show-net-up;
+                            toggled => { root.changed(); }
+                        }
+
+                        SensorRow {
+                            label: "Скорость загрузки";
+                            checked <=> root.show-net-down;
+                            toggled => { root.changed(); }
+                        }
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 6px;
+
+                        Text {
+                            text: "Дисковая активность";
+                            color: Theme.accent;
+                            font-size: 13px;
+                            font-weight: 600;
+                        }
+
+                        SensorRow {
+                            label: "Занято места %";
+                            checked <=> root.show-disk;
+                            toggled => { root.changed(); }
+                        }
+
+                        SensorRow {
+                            label: "Активность (SPD)";
+                            checked <=> root.show-disk-speed;
+                            toggled => { root.changed(); }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Правая колонка: Выбор оборудования
+        Rectangle {
+            horizontal-stretch: 1;
+            border-radius: Theme.radius-md;
+            background: Theme.card-bg;
+            border-width: 1px;
+            border-color: Theme.card-border;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 12px;
+
+                Text {
+                    text: "Выбор оборудования";
+                    color: Theme.text-primary;
+                    font-size: 14.5px;
+                    font-weight: 600;
+                }
+
+                Rectangle { height: 1px; background: Theme.divider; }
+
+                VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: "Сетевой адаптер";
+                        color: Theme.text-secondary;
+                        font-size: 12px;
+                        font-weight: 600;
+                    }
+                    ComboBox {
+                        model: ["По умолчанию (Авто)", "Ethernet", "Wi-Fi"];
+                        current-index <=> root.net-adapter-index;
+                        selected => { root.changed(); }
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: "Видеокарта";
+                        color: Theme.text-secondary;
+                        font-size: 12px;
+                        font-weight: 600;
+                    }
+                    ComboBox {
+                        model: ["По умолчанию (NVIDIA / AMD)", "GPU 0"];
+                        current-index <=> root.gpu-adapter-index;
+                        selected => { root.changed(); }
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: "Накопители";
+                        color: Theme.text-secondary;
+                        font-size: 12px;
+                        font-weight: 600;
+                    }
+
+                    HorizontalLayout {
+                        spacing: 14px;
+                        CheckBox {
+                            text: "C:\\";
+                            checked <=> root.disk-c-selected;
+                            toggled => { root.changed(); }
+                        }
+                        CheckBox {
+                            text: "D:\\";
+                            checked <=> root.disk-d-selected;
+                            toggled => { root.changed(); }
+                        }
+                        CheckBox {
+                            text: "E:\\";
+                            checked <=> root.disk-e-selected;
+                            toggled => { root.changed(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

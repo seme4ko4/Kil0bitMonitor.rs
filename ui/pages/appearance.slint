@@ -1,0 +1,307 @@
+import { ComboBox, Slider, Switch } from "std-widgets.slint";
+import { Theme } from "../theme.slint";
+import { ActionButton, OverlayPreview } from "../components.slint";
+
+component ColorChip inherits Rectangle {
+    in property <color> swatch;
+    in property <bool> selected;
+    callback clicked();
+
+    width: 24px;
+    height: 24px;
+    border-radius: 5px;
+    background: root.swatch;
+    border-width: root.selected ? 2px : 1px;
+    border-color: root.selected ? #ffffff : #555555;
+
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component AppearancePage inherits VerticalLayout {
+    in-out property <int> font-index: 0;
+    in-out property <int> display-mode-index: 0;
+    in-out property <bool> is-bold: true;
+
+    in-out property <float> scale-factor: 1.0;
+    in-out property <int> column-spacing: 6;
+    in-out property <bool> show-pods: true;
+    in-out property <bool> show-background: false;
+
+    in-out property <color> label-color: #00ccff;
+    in-out property <color> accent-color: #ffffff;
+    in-out property <color> pod-color: #1affffff;
+    in-out property <color> plate-color: #b4141414;
+
+    // Флаги датчиков для живого предпросмотра
+    in property <bool> show-net-up: true;
+    in property <bool> show-net-down: true;
+    in property <bool> show-cpu: true;
+    in property <bool> show-ram: true;
+    in property <bool> show-gpu: true;
+    in property <bool> show-temp: true;
+    in property <bool> show-disk: true;
+    in property <bool> show-disk-speed: true;
+
+    callback changed();
+    callback reset-appearance();
+
+    spacing: 16px;
+    alignment: start;
+
+    Text {
+        text: "Внешний вид";
+        color: Theme.text-primary;
+        font-size: 26px;
+        font-weight: 600;
+    }
+
+    // Живой предпросмотр оверлея
+    VerticalLayout {
+        spacing: 6px;
+
+        Text {
+            text: "Предпросмотр оверлея (реагирует в реальном времени)";
+            color: Theme.text-secondary;
+            font-size: 12px;
+        }
+
+        OverlayPreview {
+            show-pods: root.show-pods;
+            show-background: root.show-background;
+            is-bold: root.is-bold;
+            compact-mode: root.display-mode-index == 1;
+            scale-factor: root.scale-factor;
+            column-spacing: root.column-spacing;
+            label-color: root.label-color;
+            accent-color: root.accent-color;
+            pod-color: root.pod-color;
+            plate-color: root.plate-color;
+
+            show-net-up: root.show-net-up;
+            show-net-down: root.show-net-down;
+            show-cpu: root.show-cpu;
+            show-ram: root.show-ram;
+            show-gpu: root.show-gpu;
+            show-temp: root.show-temp;
+            show-disk: root.show-disk;
+            show-disk-speed: root.show-disk-speed;
+        }
+    }
+
+    // Три колонки настроек (как в WinUI 3)
+    HorizontalLayout {
+        spacing: 14px;
+
+        // Колонка 1: Типографика
+        Rectangle {
+            horizontal-stretch: 1;
+            border-radius: Theme.radius-md;
+            background: Theme.card-bg;
+            border-width: 1px;
+            border-color: Theme.card-border;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+
+                Text {
+                    text: "Типографика";
+                    color: Theme.text-primary;
+                    font-size: 14px;
+                    font-weight: 600;
+                }
+
+                Text {
+                    text: "Шрифт";
+                    color: Theme.text-secondary;
+                    font-size: 12px;
+                }
+                ComboBox {
+                    model: ["Segoe UI", "Segoe UI Variable", "Inter", "Roboto", "Consolas"];
+                    current-index <=> root.font-index;
+                    selected => { root.changed(); }
+                }
+
+                Text {
+                    text: "Режим отображения";
+                    color: Theme.text-secondary;
+                    font-size: 12px;
+                }
+                ComboBox {
+                    model: ["Текст (CPU / RAM)", "Компактный (C / R)"];
+                    current-index <=> root.display-mode-index;
+                    selected => { root.changed(); }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    Text {
+                        text: "Жирный текст";
+                        color: Theme.text-secondary;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Switch {
+                        checked <=> root.is-bold;
+                        toggled => { root.changed(); }
+                    }
+                }
+            }
+        }
+
+        // Колонка 2: Цветовая палитра
+        Rectangle {
+            horizontal-stretch: 1;
+            border-radius: Theme.radius-md;
+            background: Theme.card-bg;
+            border-width: 1px;
+            border-color: Theme.card-border;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+
+                Text {
+                    text: "Цветовая палитра";
+                    color: Theme.text-primary;
+                    font-size: 14px;
+                    font-weight: 600;
+                }
+
+                Text {
+                    text: "Цвет подписей (CPU, GPU...)";
+                    color: Theme.text-secondary;
+                    font-size: 12px;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    ColorChip { swatch: #00ccff; selected: root.label-color == #00ccff; clicked => { root.label-color = #00ccff; root.changed(); } }
+                    ColorChip { swatch: #4ade80; selected: root.label-color == #4ade80; clicked => { root.label-color = #4ade80; root.changed(); } }
+                    ColorChip { swatch: #fbbf24; selected: root.label-color == #fbbf24; clicked => { root.label-color = #fbbf24; root.changed(); } }
+                    ColorChip { swatch: #f472b6; selected: root.label-color == #f472b6; clicked => { root.label-color = #f472b6; root.changed(); } }
+                    ColorChip { swatch: #a78bfa; selected: root.label-color == #a78bfa; clicked => { root.label-color = #a78bfa; root.changed(); } }
+                    ColorChip { swatch: #e5e7eb; selected: root.label-color == #e5e7eb; clicked => { root.label-color = #e5e7eb; root.changed(); } }
+                }
+
+                Text {
+                    text: "Цвет значений (11%, 61°)";
+                    color: Theme.text-secondary;
+                    font-size: 12px;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    ColorChip { swatch: #ffffff; selected: root.accent-color == #ffffff; clicked => { root.accent-color = #ffffff; root.changed(); } }
+                    ColorChip { swatch: #d1fae5; selected: root.accent-color == #d1fae5; clicked => { root.accent-color = #d1fae5; root.changed(); } }
+                    ColorChip { swatch: #fef3c7; selected: root.accent-color == #fef3c7; clicked => { root.accent-color = #fef3c7; root.changed(); } }
+                    ColorChip { swatch: #e0f2fe; selected: root.accent-color == #e0f2fe; clicked => { root.accent-color = #e0f2fe; root.changed(); } }
+                    ColorChip { swatch: #fca5a5; selected: root.accent-color == #fca5a5; clicked => { root.accent-color = #fca5a5; root.changed(); } }
+                }
+
+                Text {
+                    text: "Фон капсул";
+                    color: Theme.text-secondary;
+                    font-size: 12px;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    ColorChip { swatch: #1affffff; selected: root.pod-color == #1affffff; clicked => { root.pod-color = #1affffff; root.changed(); } }
+                    ColorChip { swatch: #261e293b; selected: root.pod-color == #261e293b; clicked => { root.pod-color = #261e293b; root.changed(); } }
+                    ColorChip { swatch: #40000000; selected: root.pod-color == #40000000; clicked => { root.pod-color = #40000000; root.changed(); } }
+                    ColorChip { swatch: #3000ccff; selected: root.pod-color == #3000ccff; clicked => { root.pod-color = #3000ccff; root.changed(); } }
+                }
+            }
+        }
+
+        // Колонка 3: Масштаб и фон
+        Rectangle {
+            horizontal-stretch: 1;
+            border-radius: Theme.radius-md;
+            background: Theme.card-bg;
+            border-width: 1px;
+            border-color: Theme.card-border;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+
+                Text {
+                    text: "Масштабирование";
+                    color: Theme.text-primary;
+                    font-size: 14px;
+                    font-weight: 600;
+                }
+
+                Text {
+                    text: "Масштаб: " + Math.round(root.scale-factor * 100) + "%";
+                    color: Theme.text-secondary;
+                    font-size: 12px;
+                }
+                Slider {
+                    minimum: 0.7;
+                    maximum: 1.5;
+                    value <=> root.scale-factor;
+                    changed => { root.changed(); }
+                }
+
+                Text {
+                    text: "Интервал столбцов: " + root.column-spacing + " px";
+                    color: Theme.text-secondary;
+                    font-size: 12px;
+                }
+                Slider {
+                    minimum: 0;
+                    maximum: 20;
+                    value: root.column-spacing;
+                    changed(v) => {
+                        root.column-spacing = Math.round(v);
+                        root.changed();
+                    }
+                }
+
+                HorizontalLayout {
+                    Text {
+                        text: "Показывать капсулы";
+                        color: Theme.text-secondary;
+                        font-size: 12.5px;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Switch {
+                        checked <=> root.show-pods;
+                        toggled => { root.changed(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    Text {
+                        text: "Фоновая подложка";
+                        color: Theme.text-secondary;
+                        font-size: 12.5px;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Switch {
+                        checked <=> root.show-background;
+                        toggled => { root.changed(); }
+                    }
+                }
+            }
+        }
+    }
+
+    // Кнопка сброса оформления
+    HorizontalLayout {
+        alignment: end;
+
+        ActionButton {
+            text: "Сбросить оформление";
+            icon: @image-url("../icons/refresh.svg");
+            has-icon: true;
+            clicked => { root.reset-appearance(); }
+        }
+    }
+}

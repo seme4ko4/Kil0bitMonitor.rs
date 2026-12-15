@@ -1,0 +1,53 @@
+import { Theme } from "../theme.slint";
+
+export component AboutPage inherits VerticalLayout {
+    spacing: 16px;
+    alignment: start;
+
+    Text {
+        text: "О программе";
+        color: Theme.accent;
+        font-size: 22px;
+        font-weight: 600;
+    }
+
+    Rectangle {
+        border-radius: Theme.radius-md;
+        background: Theme.card-bg;
+        border-width: 1px;
+        border-color: Theme.card-border;
+
+        VerticalLayout {
+            padding: 20px;
+            spacing: 8px;
+
+            Text {
+                text: "Kil0bit System Monitor — Rust Edition";
+                color: Theme.text-primary;
+                font-size: 18px;
+                font-weight: 700;
+            }
+
+            Text {
+                text: "Версия 0.1.0 (прототип интерфейса на Slint)";
+                color: Theme.text-secondary;
+                font-size: 13px;
+            }
+
+            Rectangle { height: 1px; background: Theme.divider; }
+
+            Text {
+                text: "Порт Kil0bitSystemMonitor.WinUI на Rust + Slint с целью снизить потребление ОЗУ и CPU в фоне и получить компактный нативный бинарник для Windows 11.";
+                color: Theme.text-secondary;
+                font-size: 13.5px;
+                wrap: word-wrap;
+            }
+
+            Text {
+                text: "Оригинальная идея: KB - kil0bit • Форк WinUI 3: seme4ko4";
+                color: Theme.text-muted;
+                font-size: 12px;
+            }
+        }
+    }
+}

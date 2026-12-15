@@ -1,0 +1,472 @@
+import { Switch } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+
+export component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <image> icon;
+    in property <bool> active;
+    callback clicked();
+
+    height: 36px;
+    border-radius: 6px;
+    background: active ? #2d2d2d : (touch.has-hover ? #262626 : transparent);
+
+    // Акцентный индикатор слева (как в WinUI 3 NavigationView)
+    Rectangle {
+        x: 3px;
+        y: (parent.height - self.height) / 2;
+        width: 3px;
+        height: active ? 16px : 0px;
+        border-radius: 2px;
+        background: Theme.accent;
+        animate height { duration: 120ms; }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: 10px;
+        alignment: start;
+
+        VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 16px;
+                height: 16px;
+                colorize: active ? Theme.accent : Theme.text-secondary;
+            }
+        }
+
+        Text {
+            text: root.label;
+            color: active ? Theme.text-primary : Theme.text-secondary;
+            font-size: 13px;
+            font-weight: active ? 600 : 400;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component HomeCard inherits Rectangle {
+    in property <string> title;
+    in property <string> description;
+    in property <image> icon;
+    callback clicked();
+
+    height: 92px;
+    border-radius: Theme.radius-lg;
+    background: touch.has-hover ? Theme.card-hover-bg : Theme.card-bg;
+    border-width: 1px;
+    border-color: touch.has-hover ? #4a4a4a : Theme.card-border;
+
+    HorizontalLayout {
+        padding: 14px;
+        spacing: 12px;
+
+        Rectangle {
+            width: 34px;
+            height: 34px;
+            border-radius: 8px;
+            background: #23333c;
+
+            Image {
+                source: root.icon;
+                width: 18px;
+                height: 18px;
+                colorize: Theme.accent;
+            }
+        }
+
+        VerticalLayout {
+            spacing: 3px;
+            alignment: start;
+
+            Text {
+                text: root.title;
+                color: Theme.text-primary;
+                font-size: 14.5px;
+                font-weight: 600;
+            }
+
+            Text {
+                text: root.description;
+                color: Theme.text-secondary;
+                font-size: 11.5px;
+                wrap: word-wrap;
+            }
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component SettingToggleCard inherits Rectangle {
+    in property <string> title;
+    in property <string> description;
+    in-out property <bool> checked;
+    callback toggled(bool);
+
+    min-height: 62px;
+    border-radius: Theme.radius-md;
+    background: Theme.card-bg;
+    border-width: 1px;
+    border-color: Theme.card-border;
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 10px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+
+            Text {
+                text: root.title;
+                color: Theme.text-primary;
+                font-size: 14px;
+                font-weight: 600;
+            }
+
+            Text {
+                text: root.description;
+                color: Theme.text-secondary;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            Switch {
+                checked <=> root.checked;
+                toggled => { root.toggled(self.checked); }
+            }
+        }
+    }
+}
+
+export component SensorRow inherits HorizontalLayout {
+    in property <string> label;
+    in-out property <bool> checked;
+    callback toggled(bool);
+
+    spacing: 10px;
+    height: 34px;
+
+    Text {
+        text: root.label;
+        color: Theme.text-secondary;
+        font-size: 13px;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+    }
+
+    Switch {
+        checked <=> root.checked;
+        toggled => { root.toggled(self.checked); }
+    }
+}
+
+export component ActionButton inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    in property <color> bg: Theme.card-bg;
+    in property <color> bg-hover: Theme.card-hover-bg;
+    in property <color> fg: Theme.text-primary;
+    in property <bool> outlined: true;
+    callback clicked();
+
+    height: 34px;
+    border-radius: 6px;
+    background: touch.has-hover ? root.bg-hover : root.bg;
+    border-width: root.outlined ? 1px : 0px;
+    border-color: Theme.card-border;
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 7px;
+        alignment: center;
+
+        if (root.has-icon) : VerticalLayout {
+            alignment: center;
+            Image {
+                source: root.icon;
+                width: 14px;
+                height: 14px;
+                colorize: root.fg;
+            }
+        }
+
+        Text {
+            text: root.text;
+            color: root.fg;
+            font-size: 12.5px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// Живой предпросмотр оверлея (имитация панели задач Windows 11)
+export component OverlayPreview inherits Rectangle {
+    in property <bool> show-pods: true;
+    in property <bool> show-background: false;
+    in property <bool> is-bold: true;
+    in property <bool> compact-mode: false;
+    in property <float> scale-factor: 1.0;
+    in property <int> column-spacing: 6;
+
+    in property <bool> show-net-up: true;
+    in property <bool> show-net-down: true;
+    in property <bool> show-cpu: true;
+    in property <bool> show-ram: true;
+    in property <bool> show-gpu: true;
+    in property <bool> show-temp: true;
+    in property <bool> show-disk: true;
+    in property <bool> show-disk-speed: true;
+
+    in property <color> label-color: #00ccff;
+    in property <color> accent-color: #ffffff;
+    in property <color> pod-color: #1affffff;
+    in property <color> plate-color: #b4141414;
+
+    property <length> base-font: clamp(root.scale-factor, 0.7, 1.5) * 11.5px;
+
+    height: 76px;
+    border-radius: Theme.radius-md;
+    background: #101419;
+    border-width: 1px;
+    border-color: Theme.card-border;
+
+    VerticalLayout {
+        padding: 10px;
+        alignment: center;
+
+        HorizontalLayout {
+            alignment: center;
+
+            // Общая подложка оверлея
+            Rectangle {
+                border-radius: 6px;
+                background: root.show-background ? root.plate-color : transparent;
+
+                HorizontalLayout {
+                    padding: root.show-background ? 6px : 0px;
+                    spacing: root.column-spacing * 1px;
+
+                    // Капсула: Сеть
+                    if (root.show-net-up || root.show-net-down) : Rectangle {
+                        border-radius: 5px;
+                        background: root.show-pods ? root.pod-color : transparent;
+                        border-width: root.show-pods ? 1px : 0px;
+                        border-color: #24ffffff;
+
+                        VerticalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            padding-top: 4px;
+                            padding-bottom: 4px;
+                            spacing: 1px;
+                            alignment: center;
+
+                            if (root.show-net-up) : HorizontalLayout {
+                                spacing: 5px;
+                                Text {
+                                    text: root.compact-mode ? "U" : "UP";
+                                    color: root.label-color;
+                                    font-size: root.base-font;
+                                    font-weight: root.is-bold ? 700 : 400;
+                                }
+                                Text {
+                                    text: "0.3 KB/s";
+                                    color: root.accent-color;
+                                    font-size: root.base-font;
+                                    font-weight: root.is-bold ? 700 : 400;
+                                }
+                            }
+                            if (root.show-net-down) : HorizontalLayout {
+                                spacing: 5px;
+                                Text {
+                                    text: root.compact-mode ? "D" : "DN";
+                                    color: root.label-color;
+                                    font-size: root.base-font;
+                                    font-weight: root.is-bold ? 700 : 400;
+                                }
+                                Text {
+                                    text: "4.1 KB/s";
+                                    color: root.accent-color;
+                                    font-size: root.base-font;
+                                    font-weight: root.is-bold ? 700 : 400;
+                                }
+                            }
+                        }
+                    }
+
+                    // Капсула: CPU / RAM
+                    if (root.show-cpu || root.show-ram) : Rectangle {
+                        border-radius: 5px;
+                        background: root.show-pods ? root.pod-color : transparent;
+                        border-width: root.show-pods ? 1px : 0px;
+                        border-color: #24ffffff;
+
+                        VerticalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            padding-top: 4px;
+                            padding-bottom: 4px;
+                            spacing: 1px;
+                            alignment: center;
+
+                            if (root.show-cpu) : HorizontalLayout {
+                                spacing: 5px;
+                                Text {
+                                    text: root.compact-mode ? "C" : "CPU";
+                                    color: root.label-color;
+                                    font-size: root.base-font;
+                                    font-weight: root.is-bold ? 700 : 400;
+                                }
+                                Text {
+                                    text: "11%";
+                                    color: root.accent-color;
+                                    font-size: root.base-font;
+                                    font-weight: root.is-bold ? 700 : 400;
+                                }
+                            }
+                            if (root.show-ram) : HorizontalLayout {
+                                spacing: 5px;
+                                Text {
+                                    text: root.compact-mode ? "R" : "RAM";
+                                    color: root.label-color;
+                                    font-size: root.base-font;
+                                    font-weight: root.is-bold ? 700 : 400;
+                                }
+                                Text {
+                                    text: "53%";
+                                    color: root.accent-color;
+                                    font-size: root.base-font;
+                                    font-weight: root.is-bold ? 700 : 400;
+                                }
+                            }
+                        }
+                    }
+
+                    // Капсула: GPU / TMP
+                    if (root.show-gpu || root.show-temp) : Rectangle {
+                        border-radius: 5px;
+                        background: root.show-pods ? root.pod-color : transparent;
+                        border-width: root.show-pods ? 1px : 0px;
+                        border-color: #24ffffff;
+
+                        VerticalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            padding-top: 4px;
+                            padding-bottom: 4px;
+                            spacing: 1px;
+                            alignment: center;
+
+                            if (root.show-gpu) : HorizontalLayout {
+                                spacing: 5px;
+                                Text {
+                                    text: root.compact-mode ? "G" : "GPU";
+                                    color: root.label-color;
+                                    font-size: root.base-font;
+                                    font-weight: root.is-bold ? 700 : 400;
+                                }
+                                Text {
+                                    text: "38%";
+                                    color: root.accent-color;
+                                    font-size: root.base-font;
+                                    font-weight: root.is-bold ? 700 : 400;
+                                }
+                            }
+                            if (root.show-temp) : HorizontalLayout {
+                                spacing: 5px;
+                                Text {
+                                    text: root.compact-mode ? "T" : "TMP";
+                                    color: root.label-color;
+                                    font-size: root.base-font;
+                                    font-weight: root.is-bold ? 700 : 400;
+                                }
+                                Text {
+                                    text: "61°";
+                                    color: root.accent-color;
+                                    font-size: root.base-font;
+                                    font-weight: root.is-bold ? 700 : 400;
+                                }
+                            }
+                        }
+                    }
+
+                    // Капсула: Disk
+                    if (root.show-disk || root.show-disk-speed) : Rectangle {
+                        border-radius: 5px;
+                        background: root.show-pods ? root.pod-color : transparent;
+                        border-width: root.show-pods ? 1px : 0px;
+                        border-color: #24ffffff;
+
+                        VerticalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            padding-top: 4px;
+                            padding-bottom: 4px;
+                            spacing: 1px;
+                            alignment: center;
+
+                            if (root.show-disk) : HorizontalLayout {
+                                spacing: 5px;
+                                Text {
+                                    text: "CDK";
+                                    color: root.label-color;
+                                    font-size: root.base-font;
+                                    font-weight: root.is-bold ? 700 : 400;
+                                }
+                                Text {
+                                    text: "67%";
+                                    color: root.accent-color;
+                                    font-size: root.base-font;
+                                    font-weight: root.is-bold ? 700 : 400;
+                                }
+                            }
+                            if (root.show-disk-speed) : HorizontalLayout {
+                                spacing: 5px;
+                                Text {
+                                    text: root.compact-mode ? "S" : "SPD";
+                                    color: root.label-color;
+                                    font-size: root.base-font;
+                                    font-weight: root.is-bold ? 700 : 400;
+                                }
+                                Text {
+                                    text: "0%";
+                                    color: root.accent-color;
+                                    font-size: root.base-font;
+                                    font-weight: root.is-bold ? 700 : 400;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
