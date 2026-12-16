@@ -11,10 +11,60 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use telemetry::{TelemetryCollector, TelemetryData};
+use windows::core::PCWSTR;
 use windows::Win32::System::Memory::{
     SetProcessWorkingSetSizeEx, SETPROCESSWORKINGSETSIZEEX_FLAGS,
 };
+use windows::Win32::System::Registry::{
+    RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER,
+    KEY_WRITE, REG_SZ,
+};
 use windows::Win32::System::Threading::GetCurrentProcess;
+
+const RUN_REG_SUBKEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+const RUN_REG_VALUE: &str = "Kil0bitSystemMonitorRust";
+
+fn to_wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+fn sync_startup_registry(enable: bool) {
+    let subkey = to_wide(RUN_REG_SUBKEY);
+    let valname = to_wide(RUN_REG_VALUE);
+    let mut hkey = HKEY::default();
+    unsafe {
+        if RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            PCWSTR(subkey.as_ptr()),
+            0,
+            KEY_WRITE,
+            &mut hkey,
+        )
+        .is_ok()
+        {
+            if enable {
+                if let Ok(exe) = std::env::current_exe() {
+                    let cmd = format!("\"{}\"", exe.display());
+                    let wide = to_wide(&cmd);
+                    let bytes = std::slice::from_raw_parts(
+                        wide.as_ptr() as *const u8,
+                        wide.len() * std::mem::size_of::<u16>(),
+                    );
+                    let _ = RegSetValueExW(
+                        hkey,
+                        PCWSTR(valname.as_ptr()),
+                        0,
+                        REG_SZ,
+                        Some(bytes),
+                    );
+                }
+            } else {
+                let _ = RegDeleteValueW(hkey, PCWSTR(valname.as_ptr()));
+            }
+            let _ = RegCloseKey(hkey);
+        }
+    }
+}
 
 fn trim_working_set() {
     unsafe {
@@ -168,6 +218,7 @@ fn main() -> Result<(), slint::PlatformError> {
 
     if let Ok(guard) = shared.lock() {
         apply_config_to_ui(&ui, &guard.config);
+        sync_startup_registry(guard.config.launch_on_startup);
     }
 
     // Запускаем нативный Win32-оверлей поверх панели задач
@@ -210,9 +261,14 @@ fn main() -> Result<(), slint::PlatformError> {
         let ovl = overlay_handle.clone();
         ui.on_config_changed(move || {
             if let Some(ui) = ui_weak.upgrade() {
+                let mut autostart = None;
                 if let Ok(mut guard) = shared_cb.lock() {
                     read_config_from_ui(&ui, &mut guard.config);
                     let _ = guard.config.save();
+                    autostart = Some(guard.config.launch_on_startup);
+                }
+                if let Some(enable) = autostart {
+                    sync_startup_registry(enable);
                 }
                 ovl.update();
                 ui.set_status_text("Сохранено".into());
@@ -250,6 +306,7 @@ fn main() -> Result<(), slint::PlatformError> {
                     let _ = guard.config.save();
                     apply_config_to_ui(&ui, &guard.config);
                 }
+                sync_startup_registry(false);
                 ovl.update();
                 ui.set_status_text("Все настройки сброшены".into());
             }
@@ -263,9 +320,14 @@ fn main() -> Result<(), slint::PlatformError> {
         let ovl = overlay_handle.clone();
         ui.on_save_and_close(move || {
             if let Some(ui) = ui_weak.upgrade() {
+                let mut autostart = None;
                 if let Ok(mut guard) = shared_cb.lock() {
                     read_config_from_ui(&ui, &mut guard.config);
                     let _ = guard.config.save();
+                    autostart = Some(guard.config.launch_on_startup);
+                }
+                if let Some(enable) = autostart {
+                    sync_startup_registry(enable);
                 }
                 ovl.update();
                 let _ = ui.hide();
