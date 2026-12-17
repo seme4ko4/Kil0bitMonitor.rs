@@ -14,9 +14,9 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, FindWindowW, GetCursorPos,
-    GetMessageW, GetWindowLongPtrW, GetWindowRect, IsWindow, IsWindowVisible, KillTimer,
-    LoadCursorW, PostMessageW, PostQuitMessage, RegisterClassExW, SetParent, SetTimer,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, FindWindowExW, FindWindowW,
+    GetCursorPos, GetMessageW, GetWindowLongPtrW, GetWindowRect, IsWindow, IsWindowVisible,
+    KillTimer, LoadCursorW, PostMessageW, PostQuitMessage, RegisterClassExW, SetParent, SetTimer,
     SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage, UpdateLayeredWindow, GWL_STYLE,
     HWND_NOTOPMOST, HWND_TOP, HWND_TOPMOST, IDC_ARROW, MSG, SWP_FRAMECHANGED, SWP_NOACTIVATE,
     SWP_NOMOVE, SWP_NOSENDCHANGING, SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE, ULW_ALPHA, WM_APP,
@@ -26,7 +26,24 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 const WM_APP_UPDATE: u32 = WM_APP + 1;
+pub const WM_APP_OPEN_SETTINGS: u32 = WM_APP + 2;
 const TIMER_ZORDER: usize = 1;
+
+/// Ищет уже запущенный оверлей (как top-level или как WS_CHILD внутри Shell_TrayWnd)
+/// и просит его открыть окно настроек.
+pub fn notify_existing_instance() {
+    unsafe {
+        let class_name: Vec<u16> = "Kil0bitRustOverlayClass\0".encode_utf16().collect();
+        let existing = FindWindowW(PCWSTR(class_name.as_ptr()), None).ok().or_else(|| {
+            let tray_class: Vec<u16> = "Shell_TrayWnd\0".encode_utf16().collect();
+            let tray = FindWindowW(PCWSTR(tray_class.as_ptr()), None).ok()?;
+            FindWindowExW(tray, None, PCWSTR(class_name.as_ptr()), None).ok()
+        });
+        if let Some(hwnd) = existing {
+            let _ = PostMessageW(hwnd, WM_APP_OPEN_SETTINGS, WPARAM(0), LPARAM(0));
+        }
+    }
+}
 
 pub struct SharedState {
     pub config: AppConfig,
@@ -261,6 +278,13 @@ unsafe extern "system" fn wnd_proc(
         WM_APP_UPDATE => {
             if ctx_raw != 0 {
                 render_overlay(hwnd, &mut *(ctx_raw as *mut OverlayContext), false);
+            }
+            LRESULT(0)
+        }
+        WM_APP_OPEN_SETTINGS => {
+            if ctx_raw != 0 {
+                let ctx = &*(ctx_raw as *const OverlayContext);
+                (ctx.on_open_settings)();
             }
             LRESULT(0)
         }

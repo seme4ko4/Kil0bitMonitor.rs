@@ -5,13 +5,14 @@ mod overlay;
 mod telemetry;
 
 use config::{hex_to_color, AppConfig};
-use overlay::{spawn_overlay, SharedState};
+use overlay::{notify_existing_instance, spawn_overlay, SharedState};
 use slint::{CloseRequestResponse, ComponentHandle};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use telemetry::{TelemetryCollector, TelemetryData};
 use windows::core::PCWSTR;
+use windows::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
 use windows::Win32::System::Memory::{
     SetProcessWorkingSetSizeEx, SETPROCESSWORKINGSETSIZEEX_FLAGS,
 };
@@ -19,7 +20,7 @@ use windows::Win32::System::Registry::{
     RegCloseKey, RegDeleteValueW, RegOpenKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER,
     KEY_WRITE, REG_SZ,
 };
-use windows::Win32::System::Threading::GetCurrentProcess;
+use windows::Win32::System::Threading::{CreateMutexW, GetCurrentProcess};
 
 const RUN_REG_SUBKEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 const RUN_REG_VALUE: &str = "Kil0bitSystemMonitorRust";
@@ -210,6 +211,14 @@ fn color_to_hex(c: slint::Color) -> String {
 }
 
 fn main() -> Result<(), slint::PlatformError> {
+    // Защита от повторного запуска: если программа уже работает, просто открываем её настройки
+    let mutex_name = to_wide("Local\\Kil0bitSystemMonitorRustSingleInstance");
+    let _single_instance_mutex = unsafe { CreateMutexW(None, true, PCWSTR(mutex_name.as_ptr())) };
+    if unsafe { GetLastError() } == ERROR_ALREADY_EXISTS {
+        notify_existing_instance();
+        return Ok(());
+    }
+
     let ui = MainWindow::new()?;
     let shared = Arc::new(Mutex::new(SharedState {
         config: AppConfig::load(),
